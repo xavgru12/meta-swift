@@ -55,15 +55,18 @@ python __anonymous() {
         d.setVar("PV", swift_version)
 }
 
+do_swift_checkout[vardeps] += "HTTP_PROXY HTTPS_PROXY http_proxy https_proxy"
 do_swift_checkout() {
+    export http_proxy="${http_proxy}"
+    export https_proxy="${https_proxy}"
     cd ${S}
     git fetch
 
     if [ "${SWIFT_USE_CHECKOUT_CONFIG}" = "1" ]; then
         CHECKOUT_CONFIG="${WORKDIR}/checkout-config.json"
-        ./utils/update-checkout --clone-with-ssh --scheme repro --config "${CHECKOUT_CONFIG}" || true
+        ./utils/update-checkout --clone --scheme repro --config "${CHECKOUT_CONFIG}" || true
     else
-        ./utils/update-checkout --clone-with-ssh --scheme "release/${SWIFT_VERSION}"
+        ./utils/update-checkout --clone --scheme "release/${SWIFT_VERSION}"
     fi
 }
 
