@@ -55,10 +55,8 @@ python __anonymous() {
         d.setVar("PV", swift_version)
 }
 
-do_swift_checkout[vardeps] += "HTTP_PROXY HTTPS_PROXY http_proxy https_proxy"
+do_swift_checkout[network] = "1"
 do_swift_checkout() {
-    export http_proxy="${http_proxy}"
-    export https_proxy="${https_proxy}"
     cd ${S}
     git fetch
 
