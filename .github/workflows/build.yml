@@ -48,7 +48,7 @@ jobs:
           echo 'MACHINE = "qemuarm64"' > conf/local.conf
           bitbake -g swift-native && \
           find . -name "pn-buildlist" -exec cat {} + | \
-          grep -v swift-hello-world | \
+          grep -v swift-native | \
           xargs bitbake
 
   yocto-aarch64:
