@@ -32,12 +32,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: poky/meta-swift
-      - name: Build
+      - name: Cache build directory
         uses: actions/cache@v4
         with:
           path: |
-            $GITHUB_WORKSPACE/poky/build
+            ${{ github.workspace }}/poky/build
           key: yocto-${{ hashFiles('**/*.bb', '**/*.conf') }}
+      - name: Build
         run: |
           cd $GITHUB_WORKSPACE/poky
           source oe-init-build-env
@@ -72,12 +73,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: poky/meta-swift
-      - name: Build
+      - name: Cache build directory
         uses: actions/cache@v4
         with:
           path: |
-            $GITHUB_WORKSPACE/poky/build
+            ${{ github.workspace }}/poky/build
           key: yocto-${{ hashFiles('**/*.bb', '**/*.conf') }}
+      - name: Build
         run: |
           cd $GITHUB_WORKSPACE/poky
           source oe-init-build-env
