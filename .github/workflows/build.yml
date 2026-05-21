@@ -54,6 +54,7 @@ jobs:
   yocto-aarch64:
     runs-on: ubuntu-24.04
     container:
+    needs: linux 
     steps:
       - name: Packages
         run: |
