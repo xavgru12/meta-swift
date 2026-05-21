@@ -5,7 +5,48 @@ on:
   pull_request:
   workflow_dispatch:
 
+
 jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    container:
+    steps:
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt install -y build-essential chrpath cpio debianutils diffstat file gawk gcc git iputils-ping libacl1 liblz4-tool locales python3 python3-git python3-jinja2 python3-pexpect python3-pip python3-subunit socat texinfo unzip wget xz-utils zstd qemu-user
+          echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+      - name: Checkout Poky
+        uses: actions/checkout@v4
+        with:
+          repository: yoctoproject/poky
+          path: poky
+          ref: scarthgap
+      - name: Checkout meta-clang
+        uses: actions/checkout@v4
+        with:
+          repository: kraj/meta-clang
+          path: poky/meta-clang
+          ref: scarthgap
+      - name: Checkout Swift layer
+        uses: actions/checkout@v4
+        with:
+          path: poky/meta-swift
+      - name: Build
+        uses: actions/cache@v4
+        with:
+          path: |
+            $GITHUB_WORKSPACE/poky/build
+          key: yocto-${{ hashFiles('**/*.bb', '**/*.conf') }}
+        run: |
+          cd $GITHUB_WORKSPACE/poky
+          source oe-init-build-env
+          bitbake-layers add-layer ../meta-swift
+          bitbake-layers add-layer ../meta-clang
+          rm -f conf/local.conf
+          echo 'MACHINE = "qemuarm64"' > conf/local.conf
+          bitbake swift-native -c swift_checkout
+
   yocto-aarch64:
     runs-on: ubuntu-24.04
     container:
@@ -21,7 +62,7 @@ jobs:
           repository: yoctoproject/poky
           path: poky
           ref: scarthgap
-      - name: Checkout meta-clang 
+      - name: Checkout meta-clang
         uses: actions/checkout@v4
         with:
           repository: kraj/meta-clang
@@ -32,6 +73,11 @@ jobs:
         with:
           path: poky/meta-swift
       - name: Build
+        uses: actions/cache@v4
+        with:
+          path: |
+            $GITHUB_WORKSPACE/poky/build
+          key: yocto-${{ hashFiles('**/*.bb', '**/*.conf') }}
         run: |
           cd $GITHUB_WORKSPACE/poky
           source oe-init-build-env
