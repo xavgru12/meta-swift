@@ -46,7 +46,10 @@ jobs:
           bitbake-layers add-layer ../meta-clang
           rm -f conf/local.conf
           echo 'MACHINE = "qemuarm64"' > conf/local.conf
-          bitbake swift-native -c swift_checkout
+          bitbake -g swift-native && \
+          find . -name "pn-buildlist" -exec cat {} + | \
+          grep -v swift-hello-world | \
+          xargs bitbake
 
   yocto-aarch64:
     runs-on: ubuntu-24.04
