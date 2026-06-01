@@ -34,7 +34,7 @@ jobs:
           cat > conf/local.conf <<'EOF'
           MACHINE = "qemuarm64"
           PREFERRED_PROVIDER_virtual/swift-native = "swift-binary-native"
-EOF
+          EOF
           bitbake swift-hello-world
           WORKDIR=$(bitbake -e swift-hello-world | grep '^WORKDIR=' | cut -d'"' -f2)
           qemu-arm64 -L $WORKDIR/recipe-sysroot $WORKDIR/build/release/hello-world
@@ -68,7 +68,7 @@ EOF
           cat > conf/local.conf <<'EOF'
           MACHINE = "qemuarm"
           PREFERRED_PROVIDER_virtual/swift-native = "swift-binary-native"
-EOF
+          EOF
           bitbake swift-hello-world
           WORKDIR=$(bitbake -e swift-hello-world | grep '^WORKDIR=' | cut -d'"' -f2)
           qemu-arm -L $WORKDIR/recipe-sysroot $WORKDIR/build/release/hello-world
@@ -102,7 +102,7 @@ EOF
           cat > conf/local.conf <<'EOF'
           MACHINE = "qemux86-64"
           PREFERRED_PROVIDER_virtual/swift-native = "swift-binary-native"
-EOF
+          EOF
           bitbake swift-hello-world
           WORKDIR=$(bitbake -e swift-hello-world | grep '^WORKDIR=' | cut -d'"' -f2)
           qemu-x86_64 -L $WORKDIR/recipe-sysroot $WORKDIR/build/release/hello-world
