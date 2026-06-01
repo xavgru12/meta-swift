@@ -4,6 +4,8 @@ HOMEPAGE = "https://swift.org/install/"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://LICENSE.txt;md5=f6c482a0548ea60d6c2e015776534035"
 
+PROVIDES += "virtual/swift-native"
+
 require swift-version.inc
 
 def swift_native_arch_suffix(d):
