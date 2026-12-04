@@ -1,0 +1,19 @@
+diff --git a/Sources/Testing/Issues/Issue+Recording.swift b/Sources/Testing/Issues/Issue+Recording.swift
+index 48ea57c1..038030ca 100644
+--- a/Sources/Testing/Issues/Issue+Recording.swift
++++ b/Sources/Testing/Issues/Issue+Recording.swift
+@@ -252,7 +252,13 @@ extension Issue {
+ // SEE: https://github.com/swiftlang/swift/issues/76279
+ @exclusivity(unchecked)
+ #endif
+-@usableFromInline nonisolated(unsafe) var failureBreakpointValue = 0
++nonisolated(unsafe) private var _shadowFailureStore: Swift.Int = 0
++
++@usableFromInline
++nonisolated(unsafe) internal var failureBreakpointValue: Swift.Int {
++  get { _shadowFailureStore }
++  set { _shadowFailureStore = newValue }
++}
+ 
+ /// A function called by the testing library when a failure occurs.
+ ///

@@ -10,6 +10,8 @@ PV = "${SWIFT_VERSION}+git${SRCPV}"
 SRCREV_FORMAT = "swift_testing"
 
 SRC_URI = "git://github.com/swiftlang/swift-testing.git;protocol=https;tag=${SWIFT_TAG};nobranch=1"
+SRC_URI += "file://0001-build-as-dynamic-library.patch;striplevel=1;"
+SRC_URI += "file://0001-Fix-unsupported-stored-property-optimization-attribute.patch;striplevel=1;"
 
 S = "${UNPACKDIR}/git"
 
@@ -24,6 +26,8 @@ EXTRA_OECMAKE += "-DBUILD_SHARED_LIBS=YES"
 EXTRA_OECMAKE += "-DSwiftTesting_MODULE_TRIPLE=${SWIFT_TARGET_NAME}"
 EXTRA_OECMAKE += "-DSwiftTesting_MACRO=${STAGING_DIR_NATIVE}/usr/lib/swift/host/plugins/libTestingMacros.so"
 EXTRA_OECMAKE += "-DCMAKE_FIND_ROOT_PATH:PATH=${CROSS_COMPILE_DEPS_PATH}"
+EXTRA_OECMAKE += "-DSwiftTesting_ENABLE_LIBRARY_EVOLUTION=NO"
+
 
 # Ensure the right CPU is targeted (same as swift-foundation.bb)
 cmake_do_generate_toolchain_file:append() {
