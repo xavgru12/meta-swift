@@ -65,8 +65,10 @@ do_swift_checkout() {
     if [ "${SWIFT_USE_CHECKOUT_CONFIG}" = "1" ]; then
         CHECKOUT_CONFIG="${WORKDIR}/checkout-config.json"
         ./utils/update-checkout --clone --scheme repro --config "${CHECKOUT_CONFIG}"
+        ./utils/update-checkout --scheme repro --config "${CHECKOUT_CONFIG}"
     else
         ./utils/update-checkout --clone --tag "${SWIFT_TAG}"
+        ./utils/update-checkout --tag "${SWIFT_TAG}"
     fi
 }
 
