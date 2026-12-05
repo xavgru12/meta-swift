@@ -70,10 +70,7 @@ do_compile[network] = "0"
 do_configure() {
     # llbuild is unpacked as a sibling of swift/, so apply this fix directly
     # rather than through BitBake's normal patching of ${S}.
-    LLBUILD_STDINT_PATCH="${UNPACKDIR}/0001-llbuild-include-stdint-for-uintptr_t.patch"
-    if ! patch -R --dry-run -p1 -d ${UNPACKDIR}/llbuild < "$LLBUILD_STDINT_PATCH" >/dev/null 2>&1; then
-        patch -p1 -d ${UNPACKDIR}/llbuild < "$LLBUILD_STDINT_PATCH"
-    fi
+    patch -d ${UNPACKDIR}/llbuild -p1 < ${UNPACKDIR}/0001-llbuild-include-stdint-for-uintptr_t.patch
 
     export PATH="${SWIFT_BOOTSTRAP_PATH}:${PATH}"
 
