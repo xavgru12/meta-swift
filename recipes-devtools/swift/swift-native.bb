@@ -60,12 +60,15 @@ S = "${UNPACKDIR}/swift"
 
 PROVIDES += "virtual/swift-native"
 
-DEPENDS = "virtual/swift-bootstrap-native python3-native cmake-native ninja-native pkgconfig-native libxml2-native sqlite3-native curl-native ncurses-native rsync-native"
+DEPENDS = "python3-native cmake-native ninja-native pkgconfig-native libxml2-native sqlite3-native curl-native ncurses-native rsync-native"
 
 inherit native
 
 do_configure[network] = "0"
 do_compile[network] = "0"
+
+do_configure[depends] += "virtual/swift-bootstrap-native:do_populate_sysroot"
+do_compile[depends] += "virtual/swift-bootstrap-native:do_populate_sysroot"
 
 do_configure() {
     # llbuild is unpacked as a sibling of swift/, so apply this fix directly
