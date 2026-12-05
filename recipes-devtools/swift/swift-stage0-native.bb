@@ -14,17 +14,20 @@ LICENSE = "Apache-2.0"
 # series that can be built without an existing Swift compiler. See
 # swift-bootstrap-version.inc.
 require swift-bootstrap-version.inc
-require swift-bootstrap-source.inc
 require swift-bootstrap-paths.inc
+require swift-checkout.inc
+SWIFT_CHECKOUT_TAG = "${SWIFT_BOOTSTRAP_TAG}"
 PV = "${SWIFT_BOOTSTRAP_VERSION}+git"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
 SRC_URI = "\
-    file://yocto-stage0.preset.ini \
-${SWIFT_SRC_URI}"
+    git://github.com/swiftlang/swift.git;protocol=https;name=swift;tag=${SWIFT_BOOTSTRAP_TAG};nobranch=1;destsuffix=swift; \
+"
 
-SWIFT_PRESET_FILE = "${UNPACKDIR}/yocto-stage0.preset.ini"
+SWIFT_PRESET_FILE = "${THISDIR}/files/yocto-stage0.preset.ini"
+
+do_compile[file-checksums] += "${SWIFT_PRESET_FILE}:True"
 
 LIC_FILES_CHKSUM = "file://${UNPACKDIR}/swift/LICENSE.txt;md5=f6c482a0548ea60d6c2e015776534035"
 

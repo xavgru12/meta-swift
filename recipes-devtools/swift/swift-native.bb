@@ -12,16 +12,27 @@ HOMEPAGE = "https://swift.org/install/"
 LICENSE = "Apache-2.0"
 
 require swift-version.inc
-require swift-source.inc
 require swift-bootstrap-paths.inc
+require swift-checkout.inc
 PV = "${SWIFT_VERSION}+git"
+
+python __anonymous() {
+    use_checkout_config = d.getVar("SWIFT_USE_CHECKOUT_CONFIG") == "1"
+    swift_version = d.getVar("SWIFT_VERSION")
+
+    if use_checkout_config:
+        d.setVar("PV", "repro")
+    else:
+        d.setVar("PV", swift_version)
+}
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
 SRC_URI = "\
-    file://yocto-native.preset.ini \
     file://0001-llbuild-include-stdint-for-uintptr_t.patch;apply=no \
-${SWIFT_SRC_URI}"
+    git://github.com/swiftlang/swift.git;protocol=https;name=swift;tag=${SWIFT_TAG};nobranch=1;destsuffix=swift; \
+"
+SRC_URI += "${@bb.utils.contains('SWIFT_USE_CHECKOUT_CONFIG', '1', 'file://checkout-config.json', '', d)}"
 
 # swift-bootstrap defaults to the swiftbuild engine from 6.4 on, and it
 # deadlocks while planning SwiftPM's own rebuild -- CoreFoundation cannot
@@ -52,7 +63,9 @@ SRC_URI += "file://0004-bootstrap-preserve-ld-library-path.patch;patchdir=${UNPA
 # Keep swift-driver's CMake dependencies on the newly built toolchain.
 SRC_URI += "file://0005-swift-driver-use-toolchain-clang-for-cmake.patch;patchdir=${UNPACKDIR}/swift-driver"
 
-SWIFT_PRESET_FILE = "${UNPACKDIR}/yocto-native.preset.ini"
+SWIFT_PRESET_FILE = "${THISDIR}/files/yocto-native.preset.ini"
+
+do_compile[file-checksums] += "${SWIFT_PRESET_FILE}:True"
 
 LIC_FILES_CHKSUM = "file://${UNPACKDIR}/swift/LICENSE.txt;md5=f6c482a0548ea60d6c2e015776534035"
 
@@ -60,17 +73,23 @@ S = "${UNPACKDIR}/swift"
 
 PROVIDES += "virtual/swift-native"
 
-DEPENDS = "virtual/swift-bootstrap-native python3-native cmake-native ninja-native pkgconfig-native libxml2-native sqlite3-native curl-native ncurses-native rsync-native"
+DEPENDS = "python3-native cmake-native ninja-native pkgconfig-native libxml2-native sqlite3-native curl-native ncurses-native rsync-native"
 
 inherit native
 
 do_configure[network] = "0"
 do_compile[network] = "0"
 
+do_configure[depends] += "virtual/swift-bootstrap-native:do_populate_sysroot"
+do_compile[depends] += "virtual/swift-bootstrap-native:do_populate_sysroot"
+
 do_configure() {
     # llbuild is unpacked as a sibling of swift/, so apply this fix directly
     # rather than through BitBake's normal patching of ${S}.
-    patch -d ${UNPACKDIR}/llbuild -p1 < ${UNPACKDIR}/0001-llbuild-include-stdint-for-uintptr_t.patch
+    LLBUILD_STDINT_PATCH="${UNPACKDIR}/0001-llbuild-include-stdint-for-uintptr_t.patch"
+    if ! patch -R --dry-run -p1 -d ${UNPACKDIR}/llbuild < "$LLBUILD_STDINT_PATCH" >/dev/null 2>&1; then
+        patch -p1 -d ${UNPACKDIR}/llbuild < "$LLBUILD_STDINT_PATCH"
+    fi
 
     export PATH="${SWIFT_BOOTSTRAP_PATH}:${PATH}"
 
