@@ -97,3 +97,11 @@ inherit swift-target-tune
 # own toolchain install. Exclude them from the recursive walk: stage0
 # still gets them directly, consumers do not.
 SSTATE_EXCLUDEDEPS_SYSROOT += "swift-stage0-native->clang-native swift-stage0-native->lld-native"
+
+# swift-native's bootstrap (swift-stage0-native) DEPENDS on clang-native
+# and lld-native, and OE's recursive sysroot walk stages native->native
+# populate_sysroot deps unconditionally -- so clang/lld end up in the
+# sysroot of every swift-native consumer and collide with swift-native's
+# own toolchain install. Exclude them from the recursive walk: stage0
+# still gets them directly, consumers do not.
+SSTATE_EXCLUDEDEPS_SYSROOT += "swift-stage0-native->clang-native swift-stage0-native->lld-native"
