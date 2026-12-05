@@ -89,4 +89,3 @@ do_fix_swift_clang_resource_dir() {
 addtask fix_swift_clang_resource_dir before do_configure after do_prepare_recipe_sysroot
 
 inherit swift-target-tune
-
