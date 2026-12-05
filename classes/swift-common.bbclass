@@ -91,5 +91,3 @@ addtask fix_swift_clang_resource_dir before do_configure after do_prepare_recipe
 inherit swift-target-tune
 
 SSTATE_EXCLUDEDEPS_SYSROOT += "swift-stage0-native->clang-native swift-stage0-native->lld-native"
-
-SSTATE_EXCLUDEDEPS_SYSROOT += "swift-stage0-native->clang-native swift-stage0-native->lld-native"
