@@ -146,6 +146,15 @@ def swift_checkout_progress_handler(d, clone, update):
             return False
     return Handler()
 
+do_cleanall[postfuncs] += "swift_cleanall_checkout"
+python swift_cleanall_checkout() {
+    import os, shutil
+    project = d.getVar("SWIFT_DEPENDENCY_REPOS_DIR")
+    for each_repo in swift_dependency_repos(project):
+        shutil.rmtree(swift_mirror_path(swift_repo_origin(each_repo), d), ignore_errors=True)
+    shutil.rmtree(project, ignore_errors=True)
+}
+
 do_fetch[prefuncs] += "swift_fetch_prepare"
 python swift_fetch_prepare() {
     import bb.event
