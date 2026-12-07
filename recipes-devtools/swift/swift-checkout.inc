@@ -97,13 +97,71 @@ def swift_checkout_lock(d):
     import bb.utils
     return bb.utils.lockfile(os.path.join(d.getVar("DL_DIR"), "swift-checkout.lock"))
 
+def swift_progress_bounds(weights):
+    total = sum(weights)
+    bounds = []
+    offset = 0.0
+    for each_weight in weights:
+        each_end = offset + 100.0 * each_weight / total
+        bounds.append((offset, each_end))
+        offset = each_end
+    return bounds
+
+def swift_fetch_progress_weights():
+    # swift mirror fetch, update-checkout clone, update-checkout update, mirror loop
+    return [5, 10, 1, 3]
+
+def swift_unpack_progress_weights():
+    # update-checkout clone, update-checkout update
+    return [10, 1]
+
+def swift_rescale_fetch_progress(event, d):
+    import bb.build
+    if isinstance(event, bb.build.TaskProgress) and event.progress >= 0 and d.getVar("_swift_checkout_active") != "1":
+        start, end = swift_progress_bounds(swift_fetch_progress_weights())[0]
+        event.progress = start + (end - start) * event.progress / 100
+
+def swift_checkout_progress_handler(d, clone, update):
+    import re
+    import bb.progress
+    class Handler(bb.progress.LineFilterProgressHandler):
+        def __init__(self):
+            self.lines = []
+            self._clone = re.compile(r"Cloning \[(\d+)/(\d+)\]")
+            self._update = re.compile(r"Updating \[(\d+)/(\d+)\]")
+            self._updating = False
+            super().__init__(d)
+        def writeline(self, line):
+            line = line.rstrip()
+            self.lines.append(line)
+            m = self._clone.search(line)
+            if m:
+                self.update(clone[0] + (clone[1] - clone[0]) * int(m.group(1)) / int(m.group(2)))
+            m = self._update.search(line)
+            if m:
+                if not self._updating:
+                    self._updating = True
+                    self.update(update[0])
+                self.update(update[0] + (update[1] - update[0]) * int(m.group(1)) / int(m.group(2)))
+            return False
+    return Handler()
+
+do_fetch[prefuncs] += "swift_fetch_prepare"
+python swift_fetch_prepare() {
+    import bb.event
+    bb.event.register("swift_rescale_fetch_progress", swift_rescale_fetch_progress, data=d)
+}
+
 do_fetch[postfuncs] += "swift_fetch_checkout"
 python swift_fetch_checkout() {
     import os, subprocess
     import bb
+    import bb.process
+    import bb.progress
 
     lf = swift_checkout_lock(d)
     try:
+        d.setVar("_swift_checkout_active", "1")
         swift_checkout_note(d, "swift_fetch_checkout: start")
         project = d.getVar("SWIFT_DEPENDENCY_REPOS_DIR")
         bb.utils.mkdirhier(project)
@@ -122,35 +180,41 @@ python swift_fetch_checkout() {
         # cleanup in case command was aborted
         swift_dependency_repos_cleanup(project, env)
 
+        bounds = swift_progress_bounds(swift_fetch_progress_weights())
+        clone, update, mirror = bounds[1], bounds[2], bounds[3]
+
         command = swift_checkout_command(d, clone_flag)
         swift_checkout_note(d, f"swift_fetch_checkout: running {' '.join(command)}, at: {swift}")
-        result = subprocess.run(command, cwd=swift, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if result.stdout:
-            for each_line in result.stdout.decode().splitlines():
-                if result.returncode:
-                    bb.error(f"{d.getVar('PN')}: {each_line}")
-                else:
-                    swift_checkout_note(d, each_line)
-        result.check_returncode()
+        handler = swift_checkout_progress_handler(d, clone, update)
+        try:
+            bb.process.run(command, cwd=swift, env=env, stderr=subprocess.STDOUT, log=handler)
+        except bb.process.ExecutionError:
+            for each_line in handler.lines:
+                bb.error(f"{d.getVar('PN')}: {each_line}")
+            raise
+        for each_line in handler.lines:
+            swift_checkout_note(d, each_line)
 
         dependencies = list(swift_dependency_repos(project))
-
-        for each_dependency in dependencies:
-            mirror = swift_mirror_path(swift_repo_origin(each_dependency), d)
-            swift_checkout_note(d, f"swift_fetch_checkout: mirroring from {each_dependency} to {mirror}")
+        total = len(dependencies)
+        progress = bb.progress.ProgressHandler(d)
+        for index, each_dependency in enumerate(dependencies, 1):
+            mirror_path = swift_mirror_path(swift_repo_origin(each_dependency), d)
+            swift_checkout_note(d, f"swift_fetch_checkout: mirroring from {each_dependency} to {mirror_path}")
             bb.process.run(["git", "-C", each_dependency, "branch", "-f", "oe-checkout", "HEAD"], env=env)
-            if not os.path.isdir(mirror):
-                bb.process.run(["git", "clone", "--mirror", each_dependency, mirror], env=env)
-            bb.process.run(["git", "--git-dir", mirror, "fetch", each_dependency,
+            if not os.path.isdir(mirror_path):
+                bb.process.run(["git", "clone", "--mirror", each_dependency, mirror_path], env=env)
+            bb.process.run(["git", "--git-dir", mirror_path, "fetch", each_dependency,
                             "+refs/heads/*:refs/heads/*",
                             "+refs/tags/*:refs/tags/*",
                             "+refs/remotes/origin/*:refs/remotes/origin/*"], env=env)
-            refs = subprocess.check_output(["git", "--git-dir", mirror, "for-each-ref",
+            refs = subprocess.check_output(["git", "--git-dir", mirror_path, "for-each-ref",
                                             "--format=%(refname)", "refs/remotes/origin/"], env=env).decode().split()
             for each_ref in refs:
                 branch = each_ref.split("/", 3)[-1]
                 if branch != "HEAD":
-                    bb.process.run(["git", "--git-dir", mirror, "update-ref", f"refs/heads/{branch}", each_ref], env=env)
+                    bb.process.run(["git", "--git-dir", mirror_path, "update-ref", f"refs/heads/{branch}", each_ref], env=env)
+            progress.update(mirror[0] + (mirror[1] - mirror[0]) * index / total)
         swift_checkout_note(d, "swift_fetch_checkout: done")
     finally:
         bb.utils.unlockfile(lf)
@@ -159,6 +223,7 @@ python swift_fetch_checkout() {
 do_unpack[postfuncs] += "swift_unpack_checkout"
 python swift_unpack_checkout() {
     import os, subprocess
+    import bb.process
 
     lf = swift_checkout_lock(d)
     try:
@@ -177,16 +242,18 @@ python swift_unpack_checkout() {
             count += 1
         env["GIT_CONFIG_COUNT"] = str(count)
 
+        bounds = swift_progress_bounds(swift_unpack_progress_weights())
         command = swift_checkout_command(d)
         swift_checkout_note(d, f"swift_unpack_checkout: running {' '.join(command)}, at: {d.getVar('S')}")
-        result = subprocess.run(command, cwd=d.getVar("S"), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if result.stdout:
-            for each_line in result.stdout.decode().splitlines():
-                if result.returncode:
-                    bb.error(f"{d.getVar('PN')}: {each_line}")
-                else:
-                    swift_checkout_note(d, each_line)
-        result.check_returncode()
+        handler = swift_checkout_progress_handler(d, bounds[0], bounds[1])
+        try:
+            bb.process.run(command, cwd=d.getVar("S"), env=env, stderr=subprocess.STDOUT, log=handler)
+        except bb.process.ExecutionError:
+            for each_line in handler.lines:
+                bb.error(f"{d.getVar('PN')}: {each_line}")
+            raise
+        for each_line in handler.lines:
+            swift_checkout_note(d, each_line)
 
         for each_repo, each_url in zip(swift_dependency_repos(d.getVar("UNPACKDIR")), urls):
             subprocess.run(["git", "-C", each_repo, "remote", "set-url", "origin", swift_remote_url(each_url, d)], check=True)
