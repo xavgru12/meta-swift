@@ -113,12 +113,14 @@ python swift_fetch_checkout() {
         swift = os.path.join(project, "swift")
         if not os.path.isdir(os.path.join(swift, ".git")):
             swift_checkout_note(d, f"swift_fetch_checkout: cloning swift into {swift}")
-            bb.process.run(["git", "clone", d.getVar("SWIFT_MIRROR"), swift], env=env)
+            bb.process.run(["git", "clone", "-s", "-n", d.getVar("SWIFT_MIRROR"), swift], env=env)
+        pin = swift_checkout_pin(d)
+        sha = subprocess.check_output(["git", "--git-dir", d.getVar("SWIFT_MIRROR"), "rev-parse", pin + "^{commit}"], env=env).decode().strip()
+        swift_checkout_note(d, f"swift_fetch_checkout: checking out swift at {pin} ({sha})")
+        bb.process.run(["git", "-C", swift, "checkout", "--detach", sha], env=env)
 
         # cleanup in case command was aborted
         swift_dependency_repos_cleanup(project, env)
-
-        dependencies = list(swift_dependency_repos(project))
 
         command = swift_checkout_command(d, clone_flag)
         swift_checkout_note(d, f"swift_fetch_checkout: running {' '.join(command)}, at: {swift}")
@@ -127,9 +129,8 @@ python swift_fetch_checkout() {
             for each_line in result.stdout.decode().splitlines():
                 swift_checkout_note(d, each_line)
         result.check_returncode()
-        pin = swift_checkout_pin(d)
-        swift_checkout_note(d, f"swift_fetch_checkout: checking out swift at {pin}")
-        bb.process.run(["git", "checkout", pin], cwd=swift, env=env)
+
+        dependencies = list(swift_dependency_repos(project))
 
         for each_dependency in dependencies:
             mirror = swift_mirror_path(swift_repo_origin(each_dependency), d)
