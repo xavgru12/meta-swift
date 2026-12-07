@@ -127,7 +127,10 @@ python swift_fetch_checkout() {
         result = subprocess.run(command, cwd=swift, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if result.stdout:
             for each_line in result.stdout.decode().splitlines():
-                swift_checkout_note(d, each_line)
+                if result.returncode:
+                    bb.error(f"{d.getVar('PN')}: {each_line}")
+                else:
+                    swift_checkout_note(d, each_line)
         result.check_returncode()
 
         dependencies = list(swift_dependency_repos(project))
@@ -179,7 +182,10 @@ python swift_unpack_checkout() {
         result = subprocess.run(command, cwd=d.getVar("S"), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if result.stdout:
             for each_line in result.stdout.decode().splitlines():
-                swift_checkout_note(d, each_line)
+                if result.returncode:
+                    bb.error(f"{d.getVar('PN')}: {each_line}")
+                else:
+                    swift_checkout_note(d, each_line)
         result.check_returncode()
 
         for each_repo, each_url in zip(swift_dependency_repos(d.getVar("UNPACKDIR")), urls):
