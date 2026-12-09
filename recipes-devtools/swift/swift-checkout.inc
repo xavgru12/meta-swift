@@ -1,6 +1,5 @@
 SWIFT_USE_CHECKOUT_CONFIG ?= "0"
 SWIFT_CHECKOUT_TAG ?= "${SWIFT_TAG}"
-SWIFT_USE_SSH ?= "0"
 SWIFT_USE_GITHUB_TOKEN ?= "0"
 
 SWIFT_DEPENDENCY_REPOS_DIR = "${DL_DIR}/swift-project"
@@ -60,19 +59,19 @@ def swift_git_env(d):
     import base64, os
     env = dict(os.environ)
     clone_flag = "--clone"
-    if d.getVar("SWIFT_USE_SSH") == "1":
-        clone_flag = "--clone-with-ssh"
-        if os.environ.get("SSH_KEY_FILE_PATH"):
-            env["GIT_SSH_COMMAND"] = "ssh -i %s -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" % os.environ["SSH_KEY_FILE_PATH"]
-    elif d.getVar("SWIFT_USE_GITHUB_TOKEN") == "1":
+    if d.getVar("SWIFT_USE_GITHUB_TOKEN") == "1":
         env["GIT_CONFIG_GLOBAL"] = "/dev/null"
         env["GIT_CONFIG_COUNT"] = "1"
         env["GIT_CONFIG_KEY_0"] = "http.https://github.com/.extraheader"
         env["GIT_CONFIG_VALUE_0"] = f"AUTHORIZATION: basic {base64.b64encode(('x-access-token:' + os.environ.get('GITHUB_TOKEN', '')).encode()).decode()}"
+    else:
+        clone_flag = "--clone-with-ssh"
+        if os.environ.get("SSH_KEY_FILE_PATH"):
+            env["GIT_SSH_COMMAND"] = "ssh -i %s -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" % os.environ["SSH_KEY_FILE_PATH"]
     return env, clone_flag
 
 def swift_remote_url(url, d):
-    if d.getVar("SWIFT_USE_SSH") == "1" and url.startswith("https://github.com/"):
+    if d.getVar("SWIFT_USE_GITHUB_TOKEN") != "1" and url.startswith("https://github.com/"):
         return "git@github.com:" + url[len("https://github.com/"):]
     return url
 def swift_repo_origin(repo):
