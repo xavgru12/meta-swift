@@ -24,6 +24,11 @@ def swift_mirror_path(url, d):
     giturl = f"git://{rest};protocol=https;nobranch=1;name=swift-mirror"
     return bb.fetch2.FetchData(giturl, data).localpath
 
+def swift_env_insteadof(env, count, url, d):
+    env[f"GIT_CONFIG_KEY_{count}"] = f"url.{swift_mirror_path(url, d)}.insteadOf"
+    env[f"GIT_CONFIG_VALUE_{count}"] = url
+    return count + 1
+
 def swift_url(d):
     from bb.fetch2 import URI
     for each_entry in (d.getVar("SRC_URI") or "").split():
@@ -83,6 +88,38 @@ def swift_dependency_repos(directory):
         repo = os.path.join(directory, each_key)
         if each_key != "swift" and os.path.isdir(os.path.join(repo, ".git")):
             yield repo
+
+def swift_submodules(repo):
+    import subprocess
+    gitmodules = os.path.join(repo, ".gitmodules")
+    if not os.path.isfile(gitmodules):
+        return []
+    listing = subprocess.check_output(["git", "-C", repo, "config", "--file", ".gitmodules", "--list"]).decode().splitlines()
+    submodules = {}
+    for each_line in listing:
+        key, _, value = each_line.partition("=")
+        parts = key.split(".")
+        if len(parts) == 3 and parts[0] == "submodule" and parts[2] in ("path", "url"):
+            submodules.setdefault(parts[1], {})[parts[2]] = value
+    return [(each_info["path"], each_info["url"])
+            for each_info in submodules.values()
+            if "path" in each_info and "url" in each_info]
+
+def swift_mirror_update(source, mirror_path, env):
+    import os
+    import bb.process
+    if not os.path.isdir(mirror_path):
+        bb.process.run(["git", "clone", "--mirror", source, mirror_path], env=env)
+        return
+    bb.process.run(["git", "--git-dir", mirror_path, "fetch", source,
+                    "+refs/heads/*:refs/heads/*",
+                    "+refs/tags/*:refs/tags/*",
+                    "+refs/remotes/origin/*:refs/remotes/origin/*"], env=env)
+
+def swift_repo_mirrors(repo, d):
+    yield swift_mirror_path(swift_repo_origin(repo), d)
+    for each_path, each_url in swift_submodules(repo):
+        yield swift_mirror_path(each_url, d)
 
 def swift_dependency_repos_cleanup(directory, env):
     import bb
@@ -150,7 +187,8 @@ python swift_cleanall_checkout() {
     import os, shutil
     project = d.getVar("SWIFT_DEPENDENCY_REPOS_DIR")
     for each_repo in swift_dependency_repos(project):
-        shutil.rmtree(swift_mirror_path(swift_repo_origin(each_repo), d), ignore_errors=True)
+        for each_mirror in swift_repo_mirrors(each_repo, d):
+            shutil.rmtree(each_mirror, ignore_errors=True)
     shutil.rmtree(project, ignore_errors=True)
 }
 
@@ -210,12 +248,7 @@ python swift_fetch_checkout() {
             mirror_path = swift_mirror_path(swift_repo_origin(each_dependency), d)
             swift_checkout_note(d, f"swift_fetch_checkout: mirroring from {each_dependency} to {mirror_path}")
             bb.process.run(["git", "-C", each_dependency, "branch", "-f", "oe-checkout", "HEAD"], env=env)
-            if not os.path.isdir(mirror_path):
-                bb.process.run(["git", "clone", "--mirror", each_dependency, mirror_path], env=env)
-            bb.process.run(["git", "--git-dir", mirror_path, "fetch", each_dependency,
-                            "+refs/heads/*:refs/heads/*",
-                            "+refs/tags/*:refs/tags/*",
-                            "+refs/remotes/origin/*:refs/remotes/origin/*"], env=env)
+            swift_mirror_update(each_dependency, mirror_path, env)
             refs = subprocess.check_output(["git", "--git-dir", mirror_path, "for-each-ref",
                                             "--format=%(refname)", "refs/remotes/origin/"], env=env).decode().split()
             for each_ref in refs:
@@ -223,6 +256,17 @@ python swift_fetch_checkout() {
                 if branch != "HEAD":
                     bb.process.run(["git", "--git-dir", mirror_path, "update-ref", f"refs/heads/{branch}", each_ref], env=env)
             progress.update(mirror[0] + (mirror[1] - mirror[0]) * index / total)
+
+        for each_dependency in dependencies:
+            submodules = swift_submodules(each_dependency)
+            if not submodules:
+                continue
+            bb.process.run(["git", "-C", each_dependency, "submodule", "update", "--init", "--recursive"], env=env)
+            for each_path, each_url in submodules:
+                submodule_path = os.path.join(each_dependency, each_path)
+                mirror_path = swift_mirror_path(each_url, d)
+                swift_checkout_note(d, f"swift_fetch_checkout: mirroring submodule {each_url} to {mirror_path}")
+                swift_mirror_update(submodule_path, mirror_path, env)
         swift_checkout_note(d, "swift_fetch_checkout: done")
     finally:
         bb.utils.unlockfile(lf)
@@ -245,9 +289,13 @@ python swift_unpack_checkout() {
         env["GIT_CONFIG_GLOBAL"] = "/dev/null"
         count = 0
         for each_url in urls:
-            env[f"GIT_CONFIG_KEY_{count}"] = f"url.{swift_mirror_path(each_url, d)}.insteadOf"
-            env[f"GIT_CONFIG_VALUE_{count}"] = each_url
-            count += 1
+            count = swift_env_insteadof(env, count, each_url, d)
+        for each_repo in swift_dependency_repos(d.getVar("SWIFT_DEPENDENCY_REPOS_DIR")):
+            for each_path, each_url in swift_submodules(each_repo):
+                count = swift_env_insteadof(env, count, each_url, d)
+        env[f"GIT_CONFIG_KEY_{count}"] = "protocol.file.allow"
+        env[f"GIT_CONFIG_VALUE_{count}"] = "always"
+        count += 1
         env["GIT_CONFIG_COUNT"] = str(count)
 
         bounds = swift_progress_bounds(swift_unpack_progress_weights())
