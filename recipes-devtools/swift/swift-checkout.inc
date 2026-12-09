@@ -186,6 +186,8 @@ do_cleanall[postfuncs] += "swift_cleanall_checkout"
 python swift_cleanall_checkout() {
     import os, shutil
     project = d.getVar("SWIFT_DEPENDENCY_REPOS_DIR")
+    if not os.path.isdir(project):
+        return
     for each_repo in swift_dependency_repos(project):
         for each_mirror in swift_repo_mirrors(each_repo, d):
             shutil.rmtree(each_mirror, ignore_errors=True)
